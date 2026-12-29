@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Price Tracker</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏷️</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Raleway:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f0f13; --surface: #1a1a24; --border: #2e2e40; --gold: #c9a84c;
+      --text: #f0ece4; --muted: #a29bb0; --good: #7fd19b; --warn: #e8a87c; --radius: 12px;
+      color-scheme: dark;
+    }
+    [hidden] { display: none !important; }
+    body {
+      font-family: 'Raleway', sans-serif; font-variant-numeric: lining-nums tabular-nums;
+      background: var(--bg); color: var(--text); line-height: 1.5; min-height: 100vh;
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+    h1 { font-family: 'Playfair Display', serif; font-size: 2rem; line-height: 1.2; }
+    h2 { font-size: 1.05rem; font-weight: 600; }
+    a { color: var(--gold); }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+    button {
+      font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; color: var(--text);
+      background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: .6rem 1rem; white-space: nowrap;
+    }
+    button:hover { border-color: var(--gold); }
+    button:disabled { opacity: .5; cursor: default; }
+    button.primary { background: var(--gold); border-color: var(--gold); color: #0f0f13; }
+    button.quiet { border: 0; padding: .5rem 0; color: var(--muted); font-weight: 500; font-size: .85rem; }
+    button.quiet:hover { color: var(--text); }
+    input {
+      font: inherit; color: var(--text); background: var(--surface); width: 100%;
+      border: 1px solid var(--border); border-radius: 6px; padding: .65rem .8rem;
+    }
+    label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .3rem; }
+
+    #add { display: flex; gap: .6rem; }
+    #status { color: var(--muted); font-size: .85rem; min-height: 1.3em; margin: .7rem 0 1.2rem; }
+    .panel, .item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1rem; }
+    .panel input { background: var(--bg); }
+    .panel > * + * { margin-top: .9rem; }
+    .panel p { color: var(--muted); font-size: .92rem; }
+    .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+    .error { color: var(--warn) !important; }
+
+    .top { display: flex; justify-content: space-between; gap: 1.25rem; }
+    .top > div:first-child { min-width: 0; }
+    .name { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .meta { color: var(--muted); font-size: .85rem; }
+    .money { text-align: right; flex-shrink: 0; }
+    .price { font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
+    .was { color: var(--muted); text-decoration: line-through; font-size: .9rem; }
+    .badges { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0 0; }
+    .badge { font-size: .8rem; font-weight: 600; border: 1px solid var(--border); color: var(--muted); border-radius: 99px; padding: .15rem .7rem; }
+    .badge.good { background: var(--good); border-color: var(--good); color: #0f1f15; }
+    .badge.warn { border-color: var(--warn); color: var(--warn); }
+    .deal { margin-top: .9rem; font-size: .92rem; }
+    .deal strong { color: var(--good); font-weight: 600; }
+    details { margin-top: .5rem; font-size: .9rem; }
+    summary { cursor: pointer; color: var(--muted); }
+    details ul { list-style: none; margin-top: .4rem; }
+    details li { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0; border-top: 1px solid var(--border); }
+    details li span:last-child { flex-shrink: 0; text-align: right; }
+    .actions { display: flex; gap: 1.2rem; margin-top: .6rem; flex-wrap: wrap; }
+    .busy .price { opacity: .5; }
+    @media (max-width: 480px) { #add { flex-direction: column; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Price Tracker</h1>
+    <div class="row">
+      <button id="refresh" type="button">Refresh</button>
+      <button id="settings" type="button">Settings</button>
+    </div>
+  </header>
+
+  <form class="panel" id="setup" hidden>
+    <h2>Connect your price checker</h2>
+    <p>Stores don't let a web page read their prices directly, so this app uses a small free helper you host yourself.
+      <a href="https://github.com/mcbuisdev/mcbuisdev.github.io/tree/main/price-tracker#setup" target="_blank" rel="noopener">Setup steps</a></p>
+    <div><label for="api">Worker address</label><input id="api" type="url" required placeholder="https://price-tracker.your-name.workers.dev" /></div>
+    <div><label for="key">Access key</label><input id="key" type="password" required autocomplete="off" /></div>
+    <p class="error" id="setup-error" role="alert" hidden></p>
+    <div class="row">
+      <button class="primary" type="submit">Connect</button>
+      <button type="button" id="demo">Try it with sample data</button>
+    </div>
+  </form>
+
+  <div class="panel" id="demo-note" hidden>
+    <p>You're looking at made-up sample products and prices. Nothing here is saved.</p>
+    <button type="button" id="demo-exit">Leave the sample</button>
+  </div>
+
+  <form id="add">
+    <input id="new" aria-label="Product link or name" placeholder="Paste a product link, or type a product name" required />
+    <button class="primary" type="submit">Track it</button>
+  </form>
+  <p id="status" role="status"></p>
+  <div id="items"></div>
+</main>
+
+<script>
+'use strict';
+const HOUR = 3600e3;
+const STALE = HOUR / 6;          // re-check on return to the app after 10 minutes
+const SEARCH_TTL = 24 * HOUR;    // store searches are metered, so reuse them for a day
+const $ = id => document.getElementById(id);
+
+const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
+let config = load('price-tracker:config', null);
+let items = load('price-tracker:items', []);
+let demo = false, refreshing = false, lastRefresh = 0;
+
+function save() {
+  if (!demo) localStorage.setItem('price-tracker:items', JSON.stringify(items));
+}
+
+// ── Backend ──
+async function api(path, params = {}, cfg = config) {
+  if (demo) return demoApi(path, params);
+  let res;
+  try {
+    res = await fetch(cfg.api + path + '?' + new URLSearchParams(params), { headers: { 'x-access-key': cfg.key } });
+  } catch { throw new Error("Couldn't reach your Worker."); }
+  const body = await res.json().catch(() => ({ error: "That address didn't answer like the price Worker." }));
+  if (!res.ok || body.error) throw new Error(body.error || 'Something went wrong.');
+  return body;
+}
+
+// ── Checking prices ──
+const host = url => new URL(url).hostname.replace(/^www\./, '');
+const compact = s => s.toLowerCase().replace(/\.(com|co\.uk|ca|com\.au|net|org)$/, '').replace(/[^a-z0-9]/g, '');
+const isOwnStore = (item, offer) => Boolean(item.url) && compact(offer.store) === compact(host(item.url));
+
+function nameFromUrl(url) {
+  const parts = new URL(url).pathname.split('/').map(p => { try { return decodeURIComponent(p); } catch { return p; } });
+  const slug = parts.filter(p => /[a-z]{2,}[-_+][a-z0-9]/i.test(p)).sort((a, b) => b.length - a.length)[0];
+  return slug ? slug.replace(/\.\w+$/, '').replace(/[-_+]+/g, ' ').trim() : '';
+}
+
+function record(item, r, via) {
+  Object.assign(item, { price: r.price, listPrice: r.listPrice || null, from: Boolean(r.from), inStock: r.inStock ?? null, via, checked: via === 'search' ? item.searched : Date.now(), error: null });
+  const last = item.history.at(-1);
+  if (last?.price !== r.price) item.history.push({ t: Date.now(), price: r.price });
+}
+
+async function compare(item, force) {
+  if (!force && item.searched && Date.now() - item.searched < SEARCH_TTL) return;
+  item.searchError = null;
+  try {
+    const params = { q: item.name, currency: item.currency };
+    if (item.price && item.url) params.near = item.price;
+    item.offers = (await api('/search', params)).offers;
+    item.searched = Date.now();
+  } catch (e) { item.searchError = e.message; }
+}
+
+async function check(item, forceSearch = false) {
+  item.busy = true; render();
+  try {
+    let direct = null, reason = "The store's page didn't show a price.";
+    if (item.url) {
+      try {
+        direct = await api('/price', { url: item.url });
+        if (direct.price) {
+          if (!item.named && direct.title) item.name = direct.title;
+          if (direct.currency) item.currency = direct.currency;
+          record(item, direct, 'store');
+        }
+      } catch (e) { reason = e.message; }
+    }
+    const missing = !direct?.price;
+    // Search on first add, when asked, and whenever the store itself won't tell us.
+    if (item.name && (forceSearch || missing || !item.searched)) await compare(item, forceSearch);
+
+    if (missing) {
+      const offer = item.url ? item.offers.find(o => isOwnStore(item, o)) : item.offers[0];
+      if (offer && !item.searchError) record(item, offer, 'search');
+      else item.error = item.url ? reason : item.searchError || 'No matching listings found. Try a shorter name.';
+    }
+  } finally { item.busy = false; save(); render(); }
+}
+
+async function refreshAll() {
+  if (refreshing || !(config || demo)) return;
+  refreshing = true; lastRefresh = Date.now(); render();
+  const queue = [...items];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let item; (item = queue.shift());) await check(item);
+  }));
+  refreshing = false; render();
+}
+
+// ── Drawing ──
+function h(tag, props, ...children) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...children.filter(c => c != null && c !== false));
+  return el;
+}
+const link = (url, text) => /^https?:\/\//i.test(url || '') ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text) : text;
+
+function money(n, currency) {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(n); }
+  catch { return n.toFixed(2); }
+}
+function ago(t) {
+  const m = Math.round((Date.now() - t) / 60e3);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : new Date(t).toLocaleDateString();
+}
+
+function badges(item) {
+  const out = [], badge = (text, cls = '') => out.push(h('span', { className: 'badge ' + cls }, text));
+  if (item.price) {
+    const first = item.history[0].price, diff = item.price - first;
+    const off = item.listPrice ? Math.round((1 - item.price / item.listPrice) * 100) : 0;
+    if (item.listPrice) badge(off ? `On sale: ${off}% off` : 'On sale', 'good');
+    if (diff < 0) badge(`Down ${money(-diff, item.currency)} since you added it`, 'good');
+    if (diff > 0) badge(`Up ${money(diff, item.currency)} since you added it`, 'warn');
+    if (!item.listPrice && diff === 0) badge('No discount');
+    if (item.inStock === false) badge('Out of stock', 'warn');
+  }
+  if (item.error) badge(item.price ? 'Not updated' : 'No price yet', 'warn');
+  return out;
+}
+
+function deal(item) {
+  const others = item.offers.filter(o => !isOwnStore(item, o));
+  const best = others[0], cur = item.currency;
+  const parts = [];
+  if (item.url) {
+    if (best && item.price && best.price < item.price) {
+      parts.push(h('p', { className: 'deal' }, h('strong', {}, `${money(item.price - best.price, cur)} cheaper`), ' at ', link(best.url, best.store), ` (${money(best.price, cur)})`));
+    } else if (best && item.price) parts.push(h('p', { className: 'deal' }, 'No cheaper listing found elsewhere.'));
+    else if (best) parts.push(h('p', { className: 'deal' }, 'Cheapest found: ', link(best.url, best.store), ` (${money(best.price, cur)})`));
+    else if (item.searched) parts.push(h('p', { className: 'deal meta' }, 'No matching listings at other stores. A shorter name may help.'));
+  }
+  if (item.searchError) parts.push(h('p', { className: 'deal error' }, item.searchError));
+  if (others.length) {
+    const d = h('details', { open: open.has(item.id) },
+      h('summary', {}, `Compare ${others.length} ${others.length === 1 ? 'store' : 'stores'} (searched ${ago(item.searched)})`),
+      h('ul', {}, ...others.map(o => h('li', {},
+        h('span', {}, link(o.url, o.store), h('div', { className: 'meta' }, o.title)),
+        h('span', {}, money(o.price, cur), o.delivery && h('div', { className: 'meta' }, o.delivery))))),
+      h('p', { className: 'meta' }, 'Matched by name, so check it is the same product. Shipping may be extra.'));
+    d.addEventListener('toggle', () => d.open ? open.add(item.id) : open.delete(item.id));
+    parts.push(d);
+  }
+  return parts;
+}
+const open = new Set();
+
+function card(item) {
+  const cur = item.currency, low = Math.min(...item.history.map(x => x.price));
+  const label = item.name || item.url;
+  const offer = !item.url && item.offers[0];
+  const where = item.url ? host(item.url) : offer ? `Cheapest at ${offer.store}` : 'Any store';
+  const button = (text, onclick) => h('button', { type: 'button', className: 'quiet', disabled: Boolean(item.busy), onclick, ariaLabel: `${text}: ${label}` }, text);
+  return h('article', { className: 'item' + (item.busy ? ' busy' : '') },
+    h('div', { className: 'top' },
+      h('div', {},
+        h('h2', { className: 'name' }, link(item.url || offer?.url, label)),
+        h('p', { className: 'meta' }, where + (item.via === 'search' && item.url ? ', price from Google Shopping' : ''))),
+      h('div', { className: 'money' },
+        h('div', { className: 'price' }, item.price ? (item.from ? 'from ' : '') + money(item.price, cur) : item.busy ? '…' : '—'),
+        item.listPrice && h('div', { className: 'was' }, money(item.listPrice, cur)))),
+    h('div', { className: 'badges' }, ...badges(item)),
+    item.error && h('p', { className: 'deal error' }, item.error),
+    ...deal(item),
+    h('p', { className: 'meta', style: 'margin-top:.8rem' },
+      item.busy ? 'Checking…' : item.checked ? `Checked ${ago(item.checked)}. Lowest seen ${money(low, cur)}.` : ''),
+    h('div', { className: 'actions' },
+      button('Search stores again', () => check(item, true)),
+      button('Rename', () => {
+        const name = prompt('Name used to search other stores:', item.name)?.trim();
+        if (!name || name === item.name) return;
+        Object.assign(item, { name, named: true, offers: [], searched: null });
+        check(item);
+      }),
+      button('Remove', () => {
+        if (!confirm(`Stop tracking "${label}"?`)) return;
+        items = items.filter(x => x !== item); save(); render();
+      })));
+}
+
+function render() {
+  const connected = Boolean(config || demo);
+  $('add').hidden = $('refresh').hidden = !connected;
+  $('settings').hidden = !config || demo;
+  $('demo-note').hidden = !demo;
+  $('refresh').disabled = refreshing;
+  if (!connected) $('setup').hidden = false;
+  const sales = items.filter(i => i.listPrice || i.price < i.history[0]?.price).length;
+  $('status').textContent = !connected ? '' : refreshing ? 'Checking current prices…'
+    : items.length ? `${items.length} tracked, ${sales} discounted` : 'Nothing tracked yet. Add your first product above.';
+  $('items').replaceChildren(...(connected ? items.map(card) : []));
+}
+
+// ── Events ──
+$('add').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = $('new').value.trim();
+  if (!text) return;
+  // Shared links often arrive as "Great mug https://…"
+  let url = text.match(/https?:\/\/\S+/i)?.[0] || (/^[\w-]+(\.[\w-]+)+\/\S+$/.test(text) ? 'https://' + text : null);
+  if (url && !URL.canParse(url)) url = null;
+  if (items.some(i => url ? i.url === url : !i.url && i.name.toLowerCase() === text.toLowerCase())) {
+    $('status').textContent = "You're already tracking that."; return;
+  }
+  const item = { id: crypto.randomUUID(), url, name: url ? nameFromUrl(url) : text, currency: 'USD', price: null, history: [], offers: [] };
+  items.unshift(item); save();
+  $('new').value = '';
+  check(item);
+});
+
+$('setup').addEventListener('submit', async e => {
+  e.preventDefault();
+  const cfg = { api: $('api').value.trim().replace(/\/+$/, ''), key: $('key').value.trim() };
+  const err = $('setup-error'); err.hidden = true;
+  try {
+    await api('/', {}, cfg);
+    config = cfg;
+    localStorage.setItem('price-tracker:config', JSON.stringify(cfg));
+    $('setup').hidden = true;
+    render(); refreshAll();
+  } catch (x) { err.textContent = x.message; err.hidden = false; }
+});
+$('settings').addEventListener('click', () => {
+  $('api').value = config.api; $('key').value = config.key;
+  $('setup').hidden = !$('setup').hidden;
+});
+$('refresh').addEventListener('click', refreshAll);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - lastRefresh > STALE) refreshAll();
+});
+
+// ── Sample data ──
+const DEMO = {
+  'https://shop.example/trail-running-shoes': { title: 'Trail Running Shoes', price: 89.99, listPrice: 120, currency: 'USD', inStock: true },
+  'https://kitchen.example/enamel-dutch-oven': { title: 'Enamel Dutch Oven 5.5 qt', price: 139, currency: 'USD', inStock: true },
+};
+async function demoApi(path, { url, q }) {
+  await new Promise(r => setTimeout(r, 500));
+  if (path === '/price') {
+    if (DEMO[url]) return DEMO[url];
+    throw new Error("The sample can't check real products.");
+  }
+  const offer = (store, price, listPrice) => ({ store, title: q, price, listPrice, url: 'https://example.com/', delivery: 'Free delivery' });
+  if (/shoes/i.test(q)) return { offers: [offer('Sample Sports', 95), offer('Example Outlet', 104.5)] };
+  if (/oven/i.test(q)) return { offers: [offer('Example Home', 118.5), offer('Sample Kitchen', 129)] };
+  if (/quilting/i.test(q)) return { offers: [offer('Example Crafts', 24.99)] };
+  return { offers: [] };
+}
+$('demo').addEventListener('click', () => {
+  demo = true; $('setup').hidden = true;
+  const base = { price: null, currency: 'USD', offers: [] };
+  items = [
+    ...Object.keys(DEMO).map((url, i) => ({ ...base, id: 'd' + i, url, name: nameFromUrl(url), history: [] })),
+    { ...base, id: 'd9', url: null, name: 'Quilting ruler 6 x 24', history: [{ t: Date.now() - 9 * 24 * HOUR, price: 29.99 }] },
+  ];
+  refreshAll();
+});
+$('demo-exit').addEventListener('click', () => location.reload());
+
+items.forEach(i => { i.busy = false; });
+render();
+refreshAll();
+</script>
+</body>
+</html>
