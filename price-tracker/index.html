@@ -141,7 +141,8 @@ async function api(path, params = {}, cfg = config) {
 // ── Checking prices ──
 const host = url => new URL(url).hostname.replace(/^www\./, '');
 const compact = s => s.toLowerCase().replace(/\.(com|co\.uk|ca|com\.au|net|org)$/, '').replace(/[^a-z0-9]/g, '');
-const isOwnStore = (item, offer) => Boolean(item.url) && compact(offer.store) === compact(host(item.url));
+const storeUrl = item => item.finalUrl || item.url; // short links such as a.co resolve to the real store
+const isOwnStore = (item, offer) => Boolean(item.url) && compact(offer.store) === compact(host(storeUrl(item)));
 
 function nameFromUrl(url) {
   const parts = new URL(url).pathname.split('/').map(p => { try { return decodeURIComponent(p); } catch { return p; } });
@@ -173,6 +174,9 @@ async function check(item, forceSearch = false) {
     if (item.url) {
       try {
         direct = await api('/price', { url: item.url });
+        if (/^https?:/.test(direct.finalUrl || '')) item.finalUrl = direct.finalUrl;
+        if (direct.reason) reason = direct.reason;
+        if (!item.name) item.name = direct.title || nameFromUrl(storeUrl(item));
         if (direct.price) {
           if (!item.named && direct.title) item.name = direct.title;
           if (direct.currency) item.currency = direct.currency;
@@ -187,7 +191,7 @@ async function check(item, forceSearch = false) {
     if (missing) {
       const offer = item.url ? item.offers.find(o => isOwnStore(item, o)) : item.offers[0];
       if (offer && !item.searchError) record(item, offer, 'search');
-      else item.error = item.url ? reason : item.searchError || 'No matching listings found. Try a shorter name.';
+      else item.error = item.url ? reason + (item.name ? '' : ' Use Rename to enter the product name, and other stores can be searched.') : item.searchError || 'No matching listings found. Try a shorter name.';
     }
   } finally { item.busy = false; save(); render(); }
 }
@@ -264,7 +268,7 @@ function card(item) {
   const cur = item.currency, low = Math.min(...item.history.map(x => x.price));
   const label = item.name || item.url;
   const offer = !item.url && item.offers[0];
-  const where = item.url ? host(item.url) : offer ? `Cheapest at ${offer.store}` : 'Any store';
+  const where = item.url ? host(storeUrl(item)) : offer ? `Cheapest at ${offer.store}` : 'Any store';
   const button = (text, onclick) => h('button', { type: 'button', className: 'quiet', disabled: Boolean(item.busy), onclick, ariaLabel: `${text}: ${label}` }, text);
   return h('article', { className: 'item' + (item.busy ? ' busy' : '') },
     h('div', { className: 'top' },

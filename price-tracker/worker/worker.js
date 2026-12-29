@@ -72,17 +72,20 @@ async function getPrice(raw) {
   });
   if (!res.ok) {
     await res.body?.cancel();
-    throw new UserError(`The store refused the request (${res.status}).`, 502);
+    // Still say where the link led: short links hide the store and product name.
+    return { price: null, finalUrl: res.url || url.href, reason: `The store refused the request (${res.status}).` };
   }
   const html = await readCapped(res);
-  const result = extract(html, url.href);
+  const landed = new URL(res.url || url.href);
+  const result = { ...extract(html, landed.href), finalUrl: landed.href };
+  if (/(^|\.)amazon\./.test(landed.hostname)) Object.assign(result, amazon(html, landed.hostname));
 
   // Shopify stores publish the "compare at" price in a small JSON file.
-  const handle = url.pathname.match(/^(.*\/products\/[^/]+)/)?.[1];
+  const handle = landed.pathname.match(/^(.*\/products\/[^/]+)/)?.[1];
   if (handle && html.includes('cdn.shopify.com')) {
     try {
-      const r = await fetch(url.origin + handle.replace(/\.js$/, '') + '.js', { signal: AbortSignal.timeout(8_000) });
-      if (r.ok) Object.assign(result, shopify(await r.json(), url.searchParams.get('variant')));
+      const r = await fetch(landed.origin + handle.replace(/\.js$/, '') + '.js', { signal: AbortSignal.timeout(8_000) });
+      if (r.ok) Object.assign(result, shopify(await r.json(), landed.searchParams.get('variant')));
     } catch { /* keep what the page said */ }
   }
   return result;
@@ -110,6 +113,25 @@ export function shopify(product, variantId) {
     title: product.title, price: v.price / 100,
     listPrice: v.compare_at_price > v.price ? v.compare_at_price / 100 : null,
     inStock: v.available, from: false,
+  };
+}
+
+// Amazon has no JSON-LD. Read only the main price box, never the prices of
+// related products. With no price box (robot check, unavailable) report nothing.
+const AMAZON_CURRENCY = { com: 'USD', 'co.uk': 'GBP', ca: 'CAD', 'com.au': 'AUD', de: 'EUR', fr: 'EUR', it: 'EUR', es: 'EUR' };
+export function amazon(html, hostname) {
+  const title = html.match(/id="productTitle"[^>]*>([^<]+)/)?.[1];
+  const start = html.search(/id="corePrice(?:Display_desktop|Display_mobile|_desktop|_mobile|)_feature_div"/);
+  const box = start < 0 ? '' : html.slice(start, start + 8000);
+  const whole = box.match(/class="a-price-whole">([\d.,]+)/)?.[1]?.replace(/[.,]/g, '');
+  const cents = box.match(/class="a-price-fraction">(\d+)/)?.[1] || '00';
+  const was = toNumber(box.match(/basisPrice[\s\S]{0,400}?class="a-offscreen">([^<]+)/)?.[1]);
+  const price = whole ? toNumber(`${whole}.${cents}`) : null;
+  return {
+    title: title ? decode(title).trim() : null,
+    price, listPrice: price && was > price ? was : null,
+    currency: AMAZON_CURRENCY[hostname.split('amazon.')[1]] || null,
+    inStock: price ? true : null, from: false,
   };
 }
 

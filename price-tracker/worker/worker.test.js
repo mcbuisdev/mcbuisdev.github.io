@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { extract, toNumber, matchOffers, cleanName, shopify } from './worker.js';
+import worker, { extract, toNumber, matchOffers, cleanName, shopify, amazon } from './worker.js';
 
 const ld = o => `<script type="application/ld+json">${JSON.stringify(o)}</script>`;
 const page = 'https://shop.example/p/1?color=red';
@@ -77,4 +77,23 @@ test('requests need the key; upstream failures are clean and leak nothing', asyn
 
   globalThis.fetch.mock.mockImplementation(async () => new Response(ld({ '@type': 'Product', name: 'Mug', offers: { price: 5 } })));
   assert.equal((await (await call('/price?url=' + encodeURIComponent(page))).json()).price, 5);
+});
+
+test('amazon: main price box only', () => {
+  const html = `<span class="a-price-whole">5</span><span id="productTitle"> Acme Mug </span>
+    <div id="corePriceDisplay_desktop_feature_div"><span class="a-price-whole">1,024<span class="a-price-decimal">.</span></span>
+    <span class="a-price-fraction">50</span><span class="basisPrice">List: <span class="a-offscreen">$1,300.00</span></span></div>`;
+  const r = amazon(html, 'www.amazon.com');
+  assert.deepEqual([r.title, r.price, r.listPrice, r.currency], ['Acme Mug', 1024.5, 1300, 'USD']);
+  assert.equal(amazon('<span class="a-price-whole">5</span>', 'www.amazon.com').price, null);
+});
+
+test('a blocked short link still reports where it led', async t => {
+  const res = new Response('', { status: 503 });
+  Object.defineProperty(res, 'url', { value: 'https://www.amazon.com/Acme-Mug/dp/B0' });
+  t.mock.method(globalThis, 'fetch', async () => res);
+  const r = await worker.fetch(new Request('https://w.example/price?url=https://a.co/d/x', { headers: { 'x-access-key': 'k' } }), { ACCESS_KEY: 'k' });
+  const body = await r.json();
+  assert.equal(body.finalUrl, 'https://www.amazon.com/Acme-Mug/dp/B0');
+  assert.match(body.reason, /503/);
 });
