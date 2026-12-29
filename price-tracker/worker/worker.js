@@ -75,10 +75,15 @@ async function getPrice(raw) {
     // Still say where the link led: short links hide the store and product name.
     return { price: null, finalUrl: res.url || url.href, reason: `The store refused the request (${res.status}).` };
   }
-  const html = await readCapped(res);
   const landed = new URL(res.url || url.href);
+  if (/(^|\.)amazon\./.test(landed.hostname)) {
+    // These pages run to 2 MB. Stopping soon after the price and title keeps the Worker
+    // inside Cloudflare's free CPU limit (10 ms per request).
+    const html = await readCapped(res, ['id="corePrice', 'id="productTitle"']);
+    return { ...amazon(html, landed.hostname), finalUrl: landed.href };
+  }
+  const html = await readCapped(res);
   const result = { ...extract(html, landed.href), finalUrl: landed.href };
-  if (/(^|\.)amazon\./.test(landed.hostname)) Object.assign(result, amazon(html, landed.hostname));
 
   // Shopify stores publish the "compare at" price in a small JSON file.
   const handle = landed.pathname.match(/^(.*\/products\/[^/]+)/)?.[1];
@@ -91,15 +96,22 @@ async function getPrice(raw) {
   return result;
 }
 
-async function readCapped(res) {
+// With `markers`, stop 100 KB after all of them have appeared.
+async function readCapped(res, markers) {
+  let missing = markers;
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
-  let out = '', size = 0;
-  while (size < MAX_BYTES) {
+  let out = '', size = 0, limit = MAX_BYTES;
+  while (size < limit) {
     const { done, value } = await reader.read();
     if (done) return out + decoder.decode();
     size += value.length;
-    out += decoder.decode(value, { stream: true });
+    const text = decoder.decode(value, { stream: true });
+    out += text;
+    if (missing?.length) {
+      missing = missing.filter(m => !text.includes(m));
+      if (!missing.length) limit = Math.min(MAX_BYTES, size + 100_000);
+    }
   }
   await reader.cancel();
   return out;

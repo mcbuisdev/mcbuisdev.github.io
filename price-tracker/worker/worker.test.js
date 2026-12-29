@@ -97,3 +97,16 @@ test('a blocked short link still reports where it led', async t => {
   assert.equal(body.finalUrl, 'https://www.amazon.com/Acme-Mug/dp/B0');
   assert.match(body.reason, /503/);
 });
+
+test('amazon pages: stops reading early but keeps title and price', async t => {
+  const chunks = ['<div id="corePrice_feature_div"><span class="a-price-whole">39<', 'span class="a-price-fraction">54</span></div>',
+    '<span id="productTitle"> Book </span>', ...Array(100).fill('x'.repeat(20_000))];
+  let read = 0;
+  const res = new Response(new ReadableStream({ pull(c) { read < chunks.length ? c.enqueue(new TextEncoder().encode(chunks[read++])) : c.close(); } }));
+  Object.defineProperty(res, 'url', { value: 'https://www.amazon.com/dp/1' });
+  t.mock.method(globalThis, 'fetch', async () => res);
+  const r = await worker.fetch(new Request('https://w.example/price?url=https://a.co/d/x', { headers: { 'x-access-key': 'k' } }), { ACCESS_KEY: 'k' });
+  const body = await r.json();
+  assert.deepEqual([body.title, body.price], ['Book', 39.54]);
+  assert.ok(read < 20, `read ${read} chunks`);
+});

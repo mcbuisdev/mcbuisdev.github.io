@@ -35,7 +35,7 @@ Never commit either key. This repository is public.
 
 ## Limits
 
-- Some big stores (Amazon and Walmart, for example) often block automated reads. The app then uses that store's Google Shopping
+- Some big stores (Walmart, for example, and sometimes Amazon) block automated reads. The app then uses that store's Google Shopping
   listing if there is one, and otherwise says it couldn't update.
 - Store searches use your SerpApi allowance. One runs when you add an item and when you press *Search stores again*.
   Items tracked by name, and links whose store blocks reads, also search again at most once a day when you open the app.
